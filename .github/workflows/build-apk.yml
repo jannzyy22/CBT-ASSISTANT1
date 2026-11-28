@@ -1,6 +1,4 @@
 
-
-
 name: Build Android APK
 
 on:
@@ -26,7 +24,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.5'
+          gradle-version: '8.13'
 
       - name: Build APK
         run: gradle assembleDebug

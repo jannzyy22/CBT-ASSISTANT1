@@ -191,6 +191,7 @@ public class PracticeScannerActivity extends Activity {
         frameSwitch.setOnCheckedChangeListener(
                 (button, checked) -> {
                     frameEnabled = checked;
+
                     frameOverlay.setVisibility(
                             checked ? View.VISIBLE : View.INVISIBLE
                     );
@@ -386,9 +387,10 @@ public class PracticeScannerActivity extends Activity {
 
         RectF frame = frameOverlay.getFrameRect();
 
-        if (frame == null ||
-                previewView.getWidth() == 0 ||
-                previewView.getHeight() == 0) {
+        if (previewView.getWidth() == 0 ||
+                previewView.getHeight() == 0 ||
+                imageWidth == 0 ||
+                imageHeight == 0) {
             return "";
         }
 
@@ -507,8 +509,6 @@ public class PracticeScannerActivity extends Activity {
                 Paint.ANTI_ALIAS_FLAG
         );
 
-        private final RectF frame = new RectF();
-
         public FrameOverlay(Activity context) {
             super(context);
 
@@ -521,57 +521,46 @@ public class PracticeScannerActivity extends Activity {
         protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
 
-            float width = getWidth();
-            float height = getHeight();
+            RectF frame = getFrameRect();
 
-            float left = width * 0.08f;
-            float right = width * 0.92f;
-
-            float top = height * 0.30f;
-            float bottom = height * 0.70f;
-
-            frame.set(left, top, right, bottom);
-
+            paint.setStrokeWidth(5f);
             canvas.drawRect(frame, paint);
 
             paint.setStrokeWidth(9f);
 
+            float left = frame.left;
+            float right = frame.right;
+            float top = frame.top;
+            float bottom = frame.bottom;
+
             float corner = 35f;
 
-            canvas.drawLine(
-                    left, top, left + corner, top, paint
-            );
-            canvas.drawLine(
-                    left, top, left, top + corner, paint
-            );
+            canvas.drawLine(left, top, left + corner, top, paint);
+            canvas.drawLine(left, top, left, top + corner, paint);
 
-            canvas.drawLine(
-                    right, top, right - corner, top, paint
-            );
-            canvas.drawLine(
-                    right, top, right, top + corner, paint
-            );
+            canvas.drawLine(right, top, right - corner, top, paint);
+            canvas.drawLine(right, top, right, top + corner, paint);
 
-            canvas.drawLine(
-                    left, bottom, left + corner, bottom, paint
-            );
-            canvas.drawLine(
-                    left, bottom, left, bottom - corner, paint
-            );
+            canvas.drawLine(left, bottom, left + corner, bottom, paint);
+            canvas.drawLine(left, bottom, left, bottom - corner, paint);
 
-            canvas.drawLine(
-                    right, bottom, right - corner, bottom, paint
-            );
-            canvas.drawLine(
-                    right, bottom, right, bottom - corner, paint
-            );
+            canvas.drawLine(right, bottom, right - corner, bottom, paint);
+            canvas.drawLine(right, bottom, right, bottom - corner, paint);
 
             paint.setStrokeWidth(5f);
         }
 
         public RectF getFrameRect() {
-            return new RectF(frame);
+            float width = getWidth();
+            float height = getHeight();
+
+            return new RectF(
+                    width * 0.08f,
+                    height * 0.30f,
+                    width * 0.92f,
+                    height * 0.70f
+            );
         }
     }
     }
-        
+                    

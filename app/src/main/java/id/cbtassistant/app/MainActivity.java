@@ -660,9 +660,137 @@ public class MainActivity extends Activity {
         return result.toString();
     }
 
-    private void saveHistory(
-            String subject,
-            String question,
-            String answer
-    ) {
-        
+    
+        try {
+            String oldHistory = preferences.getString(
+                    KEY_HISTORY,
+                    "[]"
+            );
+
+            JSONArray history = new JSONArray(oldHistory);
+
+            JSONObject item = new JSONObject();
+            item.put("subject", subject);
+            item.put("question", question);
+            item.put("answer", answer);
+            item.put("time", System.currentTimeMillis());
+
+            JSONArray updated = new JSONArray();
+            updated.put(item);
+
+            int start = Math.max(0, history.length() - 29);
+
+            for (int i = start; i < history.length(); i++) {
+                updated.put(history.getJSONObject(i));
+            }
+
+            preferences.edit()
+                    .putString(KEY_HISTORY, updated.toString())
+                    .apply();
+
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private void showHistory() {
+        try {
+            JSONArray history = new JSONArray(
+                    preferences.getString(KEY_HISTORY, "[]")
+            );
+
+            if (history.length() == 0) {
+                new AlertDialog.Builder(this)
+                        .setTitle("Riwayat latihan")
+                        .setMessage("Belum ada riwayat latihan.")
+                        .setPositiveButton("Tutup", null)
+                        .show();
+                return;
+            }
+
+            StringBuilder text = new StringBuilder();
+
+            for (int i = history.length() - 1; i >= 0; i--) {
+                JSONObject item = history.getJSONObject(i);
+
+                text.append("Mata pelajaran: ")
+                        .append(item.optString("subject"))
+                        .append("\nSoal: ")
+                        .append(item.optString("question"))
+                        .append("\nHasil: ")
+                        .append(item.optString("answer"))
+                        .append("\n\n----------------------\n\n");
+            }
+
+            ScrollView scroll = new ScrollView(this);
+            TextView content = new TextView(this);
+            content.setText(text.toString());
+            content.setTextSize(14);
+            content.setPadding(dp(14), dp(14), dp(14), dp(14));
+            scroll.addView(content);
+
+            new AlertDialog.Builder(this)
+                    .setTitle("Riwayat latihan")
+                    .setView(scroll)
+                    .setPositiveButton("Tutup", null)
+                    .setNegativeButton("Hapus riwayat", (dialog, which) -> {
+                        preferences.edit()
+                                .remove(KEY_HISTORY)
+                                .apply();
+
+                        Toast.makeText(
+                                this,
+                                "Riwayat latihan dihapus.",
+                                Toast.LENGTH_SHORT
+                        ).show();
+                    })
+                    .show();
+
+        } catch (Exception e) {
+            Toast.makeText(
+                    this,
+                    "Gagal membaca riwayat.",
+                    Toast.LENGTH_SHORT
+            ).show();
+        }
+    }
+
+    private void showServerSettings() {
+        final EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setText(
+                preferences.getString(KEY_SERVER, DEFAULT_SERVER)
+        );
+        input.setHint("https://alamat-server/ask");
+
+        new AlertDialog.Builder(this)
+                .setTitle("Pengaturan server AI")
+                .setMessage("Masukkan URL endpoint server AI HTTPS.")
+                .setView(input)
+                .setPositiveButton("Simpan", (dialog, which) -> {
+                    String value = input.getText().toString().trim();
+
+                    if (!value.startsWith("https://")) {
+                        Toast.makeText(
+                                this,
+                                "Gunakan alamat HTTPS yang valid.",
+                                Toast.LENGTH_LONG
+                        ).show();
+                        return;
+                    }
+
+                    preferences.edit()
+                            .putString(KEY_SERVER, value)
+                            .apply();
+
+                    Toast.makeText(
+                            this,
+                            "Alamat server disimpan.",
+                            Toast.LENGTH_SHORT
+                    ).show();
+                })
+                .setNegativeButton("Batal", null)
+                .show();
+    }
+}
+

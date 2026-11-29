@@ -15,16 +15,20 @@ import android.widget.*;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.*;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
 
-    private EditText questionInput, serverInput;
+    private EditText questionInput;
+    private EditText serverInput;
     private Spinner subjectSpinner;
-    private TextView resultView, statusView;
+    private TextView resultView;
+    private TextView statusView;
     private Button sendButton;
 
     private static final int SCANNER_REQUEST = 72;
@@ -34,7 +38,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().getDecorView().setSystemUiVisibility(0);
         buildScreen();
 
         if (getIntent().getBooleanExtra("open_scanner", false)) {
@@ -59,7 +62,9 @@ public class MainActivity extends Activity {
         root.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("AI Online • Pendamping latihan dan simulasi belajar");
+        subtitle.setText(
+                "AI Online • Pendamping latihan dan simulasi belajar"
+        );
         subtitle.setTextSize(14);
         subtitle.setTextColor(Color.DKGRAY);
         subtitle.setPadding(0, dp(6), 0, dp(18));
@@ -99,7 +104,9 @@ public class MainActivity extends Activity {
         questionInput.setGravity(Gravity.TOP);
         questionInput.setMinLines(5);
         questionInput.setTextSize(16);
-        questionInput.setHint("Ketik atau tempel soal latihan di sini...");
+        questionInput.setHint(
+                "Ketik atau tempel soal latihan di sini..."
+        );
         questionInput.setPadding(dp(12), dp(12), dp(12), dp(12));
         questionInput.setBackgroundColor(Color.WHITE);
         root.addView(questionInput, matchWrap());
@@ -107,7 +114,9 @@ public class MainActivity extends Activity {
         Button scannerButton = new Button(this);
         scannerButton.setText("📷 Pindai lembar latihan");
         root.addView(scannerButton, matchWrap());
-        scannerButton.setOnClickListener(v -> openPracticeScanner());
+        scannerButton.setOnClickListener(
+                v -> openPracticeScanner()
+        );
 
         sendButton = new Button(this);
         sendButton.setText("Kirim ke AI");
@@ -144,7 +153,10 @@ public class MainActivity extends Activity {
         serverInput = new EditText(this);
         serverInput.setSingleLine(true);
         serverInput.setText(
-                getPreferences(0).getString("server_url", DEFAULT_SERVER)
+                getPreferences(0).getString(
+                        "server_url",
+                        DEFAULT_SERVER
+                )
         );
         serverInput.setHint("https://alamat-server/ask");
         root.addView(serverInput, matchWrap());
@@ -154,7 +166,9 @@ public class MainActivity extends Activity {
         root.addView(saveServer, matchWrap());
 
         saveServer.setOnClickListener(v -> {
-            String endpoint = serverInput.getText().toString().trim();
+            String endpoint = serverInput.getText()
+                    .toString()
+                    .trim();
 
             if (!endpoint.startsWith("https://")) {
                 Toast.makeText(
@@ -215,7 +229,9 @@ public class MainActivity extends Activity {
             String scannedText =
                     data.getStringExtra("practice_ocr_text");
 
-            if (scannedText != null && !scannedText.trim().isEmpty()) {
+            if (scannedText != null
+                    && !scannedText.trim().isEmpty()) {
+
                 questionInput.setText(scannedText);
                 statusView.setText(
                         "Status: teks latihan berhasil dipindai"
@@ -226,6 +242,7 @@ public class MainActivity extends Activity {
                         "Teks berhasil dimasukkan.",
                         Toast.LENGTH_SHORT
                 ).show();
+
             } else {
                 Toast.makeText(
                         this,
@@ -237,7 +254,10 @@ public class MainActivity extends Activity {
     }
 
     private void sendQuestion() {
-        String question = questionInput.getText().toString().trim();
+        String question = questionInput.getText()
+                .toString()
+                .trim();
+
         int pos = subjectSpinner.getSelectedItemPosition();
 
         if (pos == 0) {
@@ -262,17 +282,21 @@ public class MainActivity extends Activity {
                 .getString("server_url", DEFAULT_SERVER);
 
         if (endpoint.contains("YOUR-SERVER-DOMAIN")) {
-            statusView.setText("Status: server belum dikonfigurasi");
+            statusView.setText(
+                    "Status: server belum dikonfigurasi"
+            );
             resultView.setText(
-                    "Alamat server AI belum diisi. Pasang server backend " +
-                    "terlebih dahulu, lalu simpan alamat HTTPS-nya."
+                    "Alamat server AI belum diisi. " +
+                    "Konfigurasikan server backend terlebih dahulu."
             );
             return;
         }
 
         sendButton.setEnabled(false);
         statusView.setText("Status: mengirim dan memproses...");
-        resultView.setText("Mohon tunggu, AI sedang menyusun jawaban.");
+        resultView.setText(
+                "Mohon tunggu, AI sedang menyusun pembahasan."
+        );
 
         String subject = subjectSpinner.getSelectedItem().toString();
 
@@ -298,7 +322,9 @@ public class MainActivity extends Activity {
 
                 try (OutputStream out = conn.getOutputStream()) {
                     out.write(
-                            payload.toString().getBytes(StandardCharsets.UTF_8)
+                            payload.toString().getBytes(
+                                    StandardCharsets.UTF_8
+                            )
                     );
                 }
 
@@ -314,7 +340,10 @@ public class MainActivity extends Activity {
 
                 if (code < 200 || code >= 300) {
                     throw new Exception(
-                            response.optString("error", "Server error " + code)
+                            response.optString(
+                                    "error",
+                                    "Server error " + code
+                            )
                     );
                 }
 
@@ -352,17 +381,22 @@ public class MainActivity extends Activity {
     }
 
     private String readAll(InputStream in) throws Exception {
-        if (in == null) return "{}";
-
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        byte[] buffer = new byte[4096];
-        int n;
-
-        while ((n = in.read(buffer)) != -1) {
-            out.write(buffer, 0, n);
+        if (in == null) {
+            return "{}";
         }
 
-        return out.toString("UTF-8");
+        try (InputStream input = in;
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+
+            byte[] buffer = new byte[4096];
+            int n;
+
+            while ((n = input.read(buffer)) != -1) {
+                out.write(buffer, 0, n);
+            }
+
+            return out.toString("UTF-8");
+        }
     }
 
     private void saveHistory(
@@ -371,7 +405,9 @@ public class MainActivity extends Activity {
             String answer
     ) {
         try {
-            String raw = getPreferences(0).getString("history", "[]");
+            String raw = getPreferences(0)
+                    .getString("history", "[]");
+
             JSONArray arr = new JSONArray(raw);
 
             JSONObject item = new JSONObject();
@@ -446,7 +482,9 @@ public class MainActivity extends Activity {
             );
             startActivity(i);
         } else {
-            startService(new Intent(this, FloatingService.class));
+            startService(
+                    new Intent(this, FloatingService.class)
+            );
 
             Toast.makeText(
                     this,

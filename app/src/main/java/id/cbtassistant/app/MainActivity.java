@@ -32,12 +32,11 @@ public class MainActivity extends Activity {
             "https://YOUR-SERVER-DOMAIN/ask";
 
     @Override
-    public void onCreate(Bundle state) {
+    protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().getDecorView().setSystemUiVisibility(0);
         buildScreen();
 
-        // Membuka scanner jika dipanggil dari tombol robot
         if (getIntent().getBooleanExtra("open_scanner", false)) {
             questionInput.post(this::openPracticeScanner);
         }
@@ -193,13 +192,14 @@ public class MainActivity extends Activity {
         setContentView(scroll);
     }
 
-    // Membuka kamera scanner untuk lembar latihan
     private void openPracticeScanner() {
-        Intent intent = new Intent(this, PracticeScannerActivity.class);
+        Intent intent = new Intent(
+                this,
+                PracticeScannerActivity.class
+        );
         startActivityForResult(intent, SCANNER_REQUEST);
     }
 
-    // Menerima hasil OCR dari scanner
     @Override
     protected void onActivityResult(
             int requestCode,
@@ -217,7 +217,9 @@ public class MainActivity extends Activity {
 
             if (scannedText != null && !scannedText.trim().isEmpty()) {
                 questionInput.setText(scannedText);
-                statusView.setText("Status: teks latihan berhasil dipindai");
+                statusView.setText(
+                        "Status: teks latihan berhasil dipindai"
+                );
 
                 Toast.makeText(
                         this,
@@ -342,7 +344,9 @@ public class MainActivity extends Activity {
                 });
 
             } finally {
-                if (conn != null) conn.disconnect();
+                if (conn != null) {
+                    conn.disconnect();
+                }
             }
         }).start();
     }
@@ -475,4 +479,4 @@ public class MainActivity extends Activity {
         );
     }
     }
-                
+                    

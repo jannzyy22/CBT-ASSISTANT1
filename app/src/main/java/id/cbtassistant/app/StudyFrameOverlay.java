@@ -169,5 +169,4 @@ public class StudyFrameOverlay extends View {
         frameWidth = frame.width();
         frameHeight = frame.height();
     }
-    }
-
+}

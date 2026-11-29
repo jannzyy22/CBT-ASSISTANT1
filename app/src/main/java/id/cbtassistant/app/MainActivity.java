@@ -506,7 +506,7 @@ public class MainActivity extends Activity {
                 .getDisplayMetrics().density + 0.5f);
     }
 
-        private void hideKeyboard() {
+            private void hideKeyboard() {
         try {
             InputMethodManager imm = (InputMethodManager)
                     getSystemService(Context.INPUT_METHOD_SERVICE);
@@ -530,15 +530,24 @@ public class MainActivity extends Activity {
     }
 
     private void toast(String message) {
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+        Toast.makeText(
+                this,
+                message,
+                Toast.LENGTH_SHORT
+        ).show();
     }
 
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
 
-        outState.putString("question", questionInput.getText().toString());
-        outState.putString("answer", answerView.getText().toString());
-        outState.putString("explanation", explanationView.getText().toString());
+        outState.putString(
+                "question", questionInput.getText().toString());
+
+        outState.putString(
+                "answer", answerView.getText().toString());
+
+        outState.putString(
+                "explanation", explanationView.getText().toString());
     }
 }

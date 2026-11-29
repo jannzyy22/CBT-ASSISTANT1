@@ -689,4 +689,182 @@ public class MainActivity extends Activity {
 
             for (int i = start; i < old.length(); i++) {
 
+                JSONObject previous = old.optJSONObject(i);
+
+                if (previous != null) {
+                    updated.put(previous);
+                }
+            }
+
+            prefs.edit()
+                    .putString(KEY_HISTORY, updated.toString())
+                    .apply();
+
+        } catch (Exception e) {
+            toast("Riwayat gagal disimpan: " + safeMessage(e));
+        }
+    }
+
+    private void showHistory() {
+        try {
+            JSONArray history = new JSONArray(
+                    getSharedPreferences(PREFS, MODE_PRIVATE)
+                            .getString(KEY_HISTORY, "[]")
+            );
+
+            if (history.length() == 0) {
+                toast("Belum ada riwayat latihan.");
+                return;
+            }
+
+            StringBuilder content = new StringBuilder();
+
+            for (int i = history.length() - 1; i >= 0; i--) {
+                JSONObject item = history.optJSONObject(i);
+                if (item == null) continue;
+
+                content.append("Mata pelajaran: ")
+                        .append(item.optString("subject", "-"))
+                        .append("\nSoal: ")
+                        .append(item.optString("question", "-"))
+                        .append("\nJawaban: ")
+                        .append(item.optString("answer", "-"))
+                        .append("\nPembahasan: ")
+                        .append(item.optString("explanation", "-"))
+                        .append("\n\n--------------------\n\n");
+            }
+
+            TextView view = new TextView(this);
+            view.setText(content.toString());
+            view.setTextSize(14);
+            view.setTextIsSelectable(true);
+            view.setPadding(dp(16), dp(12), dp(16), dp(12));
+
+            ScrollView scroll = new ScrollView(this);
+            scroll.addView(view);
+
+            new AlertDialog.Builder(this)
+                    .setTitle("Riwayat latihan")
+                    .setView(scroll)
+                    .setPositiveButton("Tutup", null)
+                    .show();
+
+        } catch (Exception e) {
+            toast("Riwayat tidak dapat dibaca: " + safeMessage(e));
+        }
+    }
+
+    private void clearCurrentResult() {
+        answerView.setText("Jawaban latihan akan tampil di sini.");
+        explanationView.setText(
+                "Penjelasan langkah demi langkah akan tampil di sini."
+        );
+        toast("Hasil pada layar dibersihkan. Riwayat tetap tersimpan.");
+    }
+
+    private void copyResult() {
+        String result = "Jawaban:\n" + answerView.getText()
+                + "\n\nPembahasan:\n" + explanationView.getText();
+
+        ClipboardManager clipboard = (ClipboardManager)
+                getSystemService(Context.CLIPBOARD_SERVICE);
+
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(
+                    ClipData.newPlainText("Hasil latihan", result)
+            );
+            toast("Hasil disalin.");
+        } else {
+            toast("Clipboard tidak tersedia.");
+        }
+    }
+
+    private Button makeButton(String text) {
+        Button button = new Button(this);
+        button.setText(text);
+        return button;
+    }
+
+    private LinearLayout.LayoutParams buttonParams() {
+        LinearLayout.LayoutParams p =
+                new LinearLayout.LayoutParams(-1, dp(46));
+        p.setMargins(0, 0, 0, dp(6));
+        return p;
+    }
+
+    private LinearLayout.LayoutParams params(
+            int width, int height,
+            int left, int top, int right, int bottom) {
+
+        LinearLayout.LayoutParams p =
+                new LinearLayout.LayoutParams(width, height);
+
+        p.setMargins(
+                dp(left), dp(top), dp(right), dp(bottom)
+        );
+
+        return p;
+    }
+
+    private TextView sectionTitle(String text) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(18);
+        view.setTextColor(0xFF173B70);
+        view.setTypeface(null, 1);
+        view.setPadding(0, dp(10), 0, dp(6));
+        return view;
+    }
+
+    private int dp(int value) {
+        return (int) (value * getResources()
+                .getDisplayMetrics().density + 0.5f);
+    }
+
+    private void hideKeyboard() {
+        try {
+            InputMethodManager imm = (InputMethodManager)
+                    getSystemService(Context.INPUT_METHOD_SERVICE);
+
+            if (imm != null && questionInput != null) {
+                imm.hideSoftInputFromWindow(
+                        questionInput.getWindowToken(), 0
+                );
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private String safeMessage(Exception e) {
+        String message = e.getMessage();
+
+        if (message == null || message.trim().isEmpty()) {
+            return "Terjadi kesalahan yang tidak diketahui.";
+        }
+
+        return message;
+    }
+
+    private void toast(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+
+        outState.putString(
+                "question", questionInput.getText().toString()
+        );
+
+        outState.putString(
+                "answer", answerView.getText().toString()
+        );
+
+        outState.putString(
+                "explanation", explanationView.getText().toString()
+        );
+    }
+}
+
   

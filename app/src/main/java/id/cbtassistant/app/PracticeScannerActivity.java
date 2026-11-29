@@ -33,9 +33,9 @@ import androidx.core.content.ContextCompat;
 
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.Text;
 import com.google.mlkit.vision.text.TextRecognition;
 import com.google.mlkit.vision.text.TextRecognizer;
-import com.google.mlkit.vision.text.Text;
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 
 import java.util.concurrent.ExecutorService;
@@ -190,6 +190,7 @@ public class PracticeScannerActivity extends Activity {
 
         frameSwitch.setOnCheckedChangeListener(
                 (button, checked) -> {
+
                     frameEnabled = checked;
 
                     frameOverlay.setVisibility(
@@ -205,6 +206,7 @@ public class PracticeScannerActivity extends Activity {
         );
 
         scanButton.setOnClickListener(v -> {
+
             scannedText = "";
             scanning = true;
 
@@ -221,6 +223,7 @@ public class PracticeScannerActivity extends Activity {
     }
 
     private boolean hasCameraPermission() {
+
         return ContextCompat.checkSelfPermission(
                 this,
                 Manifest.permission.CAMERA
@@ -239,6 +242,7 @@ public class PracticeScannerActivity extends Activity {
             }
 
             try {
+
                 cameraProvider = future.get();
 
                 Preview preview = new Preview.Builder()
@@ -270,6 +274,7 @@ public class PracticeScannerActivity extends Activity {
                 );
 
             } catch (Exception e) {
+
                 showToast(
                         "Kamera gagal dibuka: " + e.getMessage()
                 );
@@ -282,6 +287,7 @@ public class PracticeScannerActivity extends Activity {
 
         if (!scanning || processing ||
                 isFinishing() || isDestroyed()) {
+
             imageProxy.close();
             return;
         }
@@ -294,6 +300,7 @@ public class PracticeScannerActivity extends Activity {
         processing = true;
 
         try {
+
             InputImage image = InputImage.fromMediaImage(
                     imageProxy.getImage(),
                     imageProxy.getImageInfo().getRotationDegrees()
@@ -315,9 +322,11 @@ public class PracticeScannerActivity extends Activity {
                         );
 
                         if (!text.trim().isEmpty()) {
+
                             scannedText = text.trim();
 
                             runOnUiThread(() -> {
+
                                 if (isFinishing() || isDestroyed()) {
                                     return;
                                 }
@@ -325,6 +334,7 @@ public class PracticeScannerActivity extends Activity {
                                 scanning = false;
 
                                 resultView.setText(scannedText);
+
                                 statusView.setText(
                                         "Status: Pemindaian berhasil"
                                 );
@@ -335,10 +345,12 @@ public class PracticeScannerActivity extends Activity {
                                 useButton.setEnabled(true);
                             });
                         }
+
                     })
                     .addOnFailureListener(e -> {
 
                         runOnUiThread(() -> {
+
                             if (isFinishing() || isDestroyed()) {
                                 return;
                             }
@@ -355,21 +367,29 @@ public class PracticeScannerActivity extends Activity {
                                             e.getMessage()
                             );
                         });
+
                     })
                     .addOnCompleteListener(task -> {
+
                         processing = false;
                         imageProxy.close();
                     });
 
         } catch (Exception e) {
+
             processing = false;
             imageProxy.close();
 
             runOnUiThread(() -> {
+
                 if (!isFinishing() && !isDestroyed()) {
+
                     scanning = false;
                     scanButton.setEnabled(true);
-                    showToast("Kesalahan OCR: " + e.getMessage());
+
+                    showToast(
+                            "Kesalahan OCR: " + e.getMessage()
+                    );
                 }
             });
         }
@@ -385,14 +405,15 @@ public class PracticeScannerActivity extends Activity {
             return result.getText();
         }
 
-        RectF frame = frameOverlay.getFrameRect();
-
         if (previewView.getWidth() == 0 ||
                 previewView.getHeight() == 0 ||
                 imageWidth == 0 ||
                 imageHeight == 0) {
+
             return "";
         }
+
+        RectF frame = frameOverlay.getFrameRect();
 
         float scale = Math.max(
                 (float) previewView.getWidth() / imageWidth,
@@ -422,6 +443,7 @@ public class PracticeScannerActivity extends Activity {
                     bounds.centerY() * scale + offsetY;
 
             if (frame.contains(centerX, centerY)) {
+
                 output.append(block.getText());
                 output.append("\n");
             }
@@ -433,6 +455,7 @@ public class PracticeScannerActivity extends Activity {
     private void returnResult() {
 
         if (scannedText.trim().isEmpty()) {
+
             showToast("Belum ada teks hasil pemindaian.");
             return;
         }
@@ -445,10 +468,12 @@ public class PracticeScannerActivity extends Activity {
         );
 
         setResult(RESULT_OK, result);
+
         finish();
     }
 
     private void showToast(String message) {
+
         Toast.makeText(
                 this,
                 message,
@@ -462,6 +487,7 @@ public class PracticeScannerActivity extends Activity {
             @NonNull String[] permissions,
             @NonNull int[] grantResults
     ) {
+
         super.onRequestPermissionsResult(
                 requestCode,
                 permissions,
@@ -477,6 +503,7 @@ public class PracticeScannerActivity extends Activity {
                 startCamera();
 
             } else {
+
                 showToast("Izin kamera diperlukan.");
                 finish();
             }
@@ -517,40 +544,8 @@ public class PracticeScannerActivity extends Activity {
             paint.setStrokeWidth(5f);
         }
 
-        @Override
-        protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-
-            RectF frame = getFrameRect();
-
-            paint.setStrokeWidth(5f);
-            canvas.drawRect(frame, paint);
-
-            paint.setStrokeWidth(9f);
-
-            float left = frame.left;
-            float right = frame.right;
-            float top = frame.top;
-            float bottom = frame.bottom;
-
-            float corner = 35f;
-
-            canvas.drawLine(left, top, left + corner, top, paint);
-            canvas.drawLine(left, top, left, top + corner, paint);
-
-            canvas.drawLine(right, top, right - corner, top, paint);
-            canvas.drawLine(right, top, right, top + corner, paint);
-
-            canvas.drawLine(left, bottom, left + corner, bottom, paint);
-            canvas.drawLine(left, bottom, left, bottom - corner, paint);
-
-            canvas.drawLine(right, bottom, right - corner, bottom, paint);
-            canvas.drawLine(right, bottom, right, bottom - corner, paint);
-
-            paint.setStrokeWidth(5f);
-        }
-
         public RectF getFrameRect() {
+
             float width = getWidth();
             float height = getHeight();
 
@@ -561,6 +556,59 @@ public class PracticeScannerActivity extends Activity {
                     height * 0.70f
             );
         }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+
+            super.onDraw(canvas);
+
+            RectF frame = getFrameRect();
+
+            float left = frame.left;
+            float right = frame.right;
+            float top = frame.top;
+            float bottom = frame.bottom;
+
+            canvas.drawRect(frame, paint);
+
+            paint.setStrokeWidth(9f);
+
+            float corner = 35f;
+
+            canvas.drawLine(
+                    left, top, left + corner, top, paint
+            );
+
+            canvas.drawLine(
+                    left, top, left, top + corner, paint
+            );
+
+            canvas.drawLine(
+                    right, top, right - corner, top, paint
+            );
+
+            canvas.drawLine(
+                    right, top, right, top + corner, paint
+            );
+
+            canvas.drawLine(
+                    left, bottom, left + corner, bottom, paint
+            );
+
+            canvas.drawLine(
+                    left, bottom, left, bottom - corner, paint
+            );
+
+            canvas.drawLine(
+                    right, bottom, right - corner, bottom, paint
+            );
+
+            canvas.drawLine(
+                    right, bottom, right, bottom - corner, paint
+            );
+
+            paint.setStrokeWidth(5f);
+        }
     }
     }
-                    
+                

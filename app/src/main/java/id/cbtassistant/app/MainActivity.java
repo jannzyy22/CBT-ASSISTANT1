@@ -1,4 +1,3 @@
-
 package id.cbtassistant.app;
 
 import android.app.Activity;

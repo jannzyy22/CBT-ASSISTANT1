@@ -9,7 +9,6 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.Gravity;
-import android.view.View;
 import android.view.ViewGroup;
 import android.widget.*;
 
@@ -38,20 +37,19 @@ public class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(0);
         buildScreen();
 
+        // Membuka scanner jika dipanggil dari tombol robot
         if (getIntent().getBooleanExtra("open_scanner", false)) {
             questionInput.post(this::openPracticeScanner);
         }
     }
 
     private void buildScreen() {
-
         ScrollView scroll = new ScrollView(this);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(20), dp(24), dp(20), dp(24));
         root.setBackgroundColor(Color.rgb(245, 247, 251));
-
         scroll.addView(root);
 
         TextView title = new TextView(this);
@@ -102,16 +100,14 @@ public class MainActivity extends Activity {
         questionInput.setGravity(Gravity.TOP);
         questionInput.setMinLines(5);
         questionInput.setTextSize(16);
-        questionInput.setHint("Tulis atau tempel soal latihan di sini...");
+        questionInput.setHint("Ketik atau tempel soal latihan di sini...");
         questionInput.setPadding(dp(12), dp(12), dp(12), dp(12));
         questionInput.setBackgroundColor(Color.WHITE);
-
         root.addView(questionInput, matchWrap());
 
         Button scannerButton = new Button(this);
         scannerButton.setText("📷 Pindai lembar latihan");
         root.addView(scannerButton, matchWrap());
-
         scannerButton.setOnClickListener(v -> openPracticeScanner());
 
         sendButton = new Button(this);
@@ -132,19 +128,16 @@ public class MainActivity extends Activity {
         resultView.setTextColor(Color.rgb(30, 40, 55));
         resultView.setPadding(dp(14), dp(14), dp(14), dp(14));
         resultView.setBackgroundColor(Color.WHITE);
-
         root.addView(resultView, matchWrap());
 
         Button historyButton = new Button(this);
         historyButton.setText("Lihat riwayat jawaban");
         root.addView(historyButton, matchWrap());
-
         historyButton.setOnClickListener(v -> showHistory());
 
         Button floatingButton = new Button(this);
         floatingButton.setText("Aktifkan tombol robot mengambang");
         root.addView(floatingButton, matchWrap());
-
         floatingButton.setOnClickListener(v -> enableFloating());
 
         addLabel(root, "Alamat server AI");
@@ -155,7 +148,6 @@ public class MainActivity extends Activity {
                 getPreferences(0).getString("server_url", DEFAULT_SERVER)
         );
         serverInput.setHint("https://alamat-server/ask");
-
         root.addView(serverInput, matchWrap());
 
         Button saveServer = new Button(this);
@@ -163,7 +155,6 @@ public class MainActivity extends Activity {
         root.addView(saveServer, matchWrap());
 
         saveServer.setOnClickListener(v -> {
-
             String endpoint = serverInput.getText().toString().trim();
 
             if (!endpoint.startsWith("https://")) {
@@ -191,11 +182,10 @@ public class MainActivity extends Activity {
         note.setText(
                 "\nCatatan: AI membutuhkan server backend online " +
                 "yang sudah dikonfigurasi. Jangan masukkan API key " +
-                "ke aplikasi. Gunakan untuk latihan dan simulasi."
+                "ke aplikasi. Gunakan hanya untuk latihan dan simulasi."
         );
         note.setTextSize(12);
         note.setTextColor(Color.GRAY);
-
         root.addView(note);
 
         sendButton.setOnClickListener(v -> sendQuestion());
@@ -205,12 +195,7 @@ public class MainActivity extends Activity {
 
     // Membuka kamera scanner untuk lembar latihan
     private void openPracticeScanner() {
-
-        Intent intent = new Intent(
-                this,
-                PracticeScannerActivity.class
-        );
-
+        Intent intent = new Intent(this, PracticeScannerActivity.class);
         startActivityForResult(intent, SCANNER_REQUEST);
     }
 
@@ -230,23 +215,16 @@ public class MainActivity extends Activity {
             String scannedText =
                     data.getStringExtra("practice_ocr_text");
 
-            if (scannedText != null
-                    && !scannedText.trim().isEmpty()) {
-
+            if (scannedText != null && !scannedText.trim().isEmpty()) {
                 questionInput.setText(scannedText);
-
-                statusView.setText(
-                        "Status: teks latihan berhasil dipindai"
-                );
+                statusView.setText("Status: teks latihan berhasil dipindai");
 
                 Toast.makeText(
                         this,
                         "Teks berhasil dimasukkan.",
                         Toast.LENGTH_SHORT
                 ).show();
-
             } else {
-
                 Toast.makeText(
                         this,
                         "Tidak ada teks yang terbaca.",
@@ -257,10 +235,7 @@ public class MainActivity extends Activity {
     }
 
     private void sendQuestion() {
-
-        String question =
-                questionInput.getText().toString().trim();
-
+        String question = questionInput.getText().toString().trim();
         int pos = subjectSpinner.getSelectedItemPosition();
 
         if (pos == 0) {
@@ -285,61 +260,43 @@ public class MainActivity extends Activity {
                 .getString("server_url", DEFAULT_SERVER);
 
         if (endpoint.contains("YOUR-SERVER-DOMAIN")) {
-
-            statusView.setText(
-                    "Status: server belum dikonfigurasi"
-            );
-
+            statusView.setText("Status: server belum dikonfigurasi");
             resultView.setText(
-                    "Alamat server AI belum diisi. " +
-                    "Pasang server backend terlebih dahulu, " +
-                    "lalu simpan alamat HTTPS-nya."
+                    "Alamat server AI belum diisi. Pasang server backend " +
+                    "terlebih dahulu, lalu simpan alamat HTTPS-nya."
             );
-
             return;
         }
 
         sendButton.setEnabled(false);
+        statusView.setText("Status: mengirim dan memproses...");
+        resultView.setText("Mohon tunggu, AI sedang menyusun jawaban.");
 
-        statusView.setText("Status: memproses...");
-        resultView.setText(
-                "Mohon tunggu, AI sedang menyusun jawaban."
-        );
-
-        String subject =
-                subjectSpinner.getSelectedItem().toString();
+        String subject = subjectSpinner.getSelectedItem().toString();
 
         new Thread(() -> {
-
             HttpURLConnection conn = null;
 
             try {
-
                 URL url = new URL(endpoint);
-
                 conn = (HttpURLConnection) url.openConnection();
 
                 conn.setRequestMethod("POST");
                 conn.setConnectTimeout(20000);
                 conn.setReadTimeout(60000);
                 conn.setDoOutput(true);
-
                 conn.setRequestProperty(
                         "Content-Type",
                         "application/json; charset=utf-8"
                 );
 
                 JSONObject payload = new JSONObject();
-
                 payload.put("subject", subject);
                 payload.put("question", question);
 
                 try (OutputStream out = conn.getOutputStream()) {
-
                     out.write(
-                            payload.toString().getBytes(
-                                    StandardCharsets.UTF_8
-                            )
+                            payload.toString().getBytes(StandardCharsets.UTF_8)
                     );
                 }
 
@@ -351,15 +308,11 @@ public class MainActivity extends Activity {
                                 : conn.getErrorStream();
 
                 String body = readAll(stream);
-
                 JSONObject response = new JSONObject(body);
 
                 if (code < 200 || code >= 300) {
                     throw new Exception(
-                            response.optString(
-                                    "error",
-                                    "Server error " + code
-                            )
+                            response.optString("error", "Server error " + code)
                     );
                 }
 
@@ -369,50 +322,36 @@ public class MainActivity extends Activity {
                 );
 
                 runOnUiThread(() -> {
-
                     resultView.setText(answer);
                     statusView.setText("Status: selesai");
                     sendButton.setEnabled(true);
-
                     saveHistory(subject, question, answer);
                 });
 
             } catch (Exception e) {
-
                 String msg = e.getMessage() == null
                         ? "Periksa koneksi internet dan alamat server."
                         : e.getMessage();
 
                 runOnUiThread(() -> {
-
                     statusView.setText("Status: gagal");
-
                     resultView.setText(
                             "Belum berhasil menerima jawaban.\n\n" + msg
                     );
-
                     sendButton.setEnabled(true);
                 });
 
             } finally {
-
-                if (conn != null) {
-                    conn.disconnect();
-                }
+                if (conn != null) conn.disconnect();
             }
-
         }).start();
     }
 
     private String readAll(InputStream in) throws Exception {
-
         if (in == null) return "{}";
 
-        ByteArrayOutputStream out =
-                new ByteArrayOutputStream();
-
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buffer = new byte[4096];
-
         int n;
 
         while ((n = in.read(buffer)) != -1) {
@@ -427,16 +366,11 @@ public class MainActivity extends Activity {
             String question,
             String answer
     ) {
-
         try {
-
-            String raw = getPreferences(0)
-                    .getString("history", "[]");
-
+            String raw = getPreferences(0).getString("history", "[]");
             JSONArray arr = new JSONArray(raw);
 
             JSONObject item = new JSONObject();
-
             item.put("subject", subject);
             item.put("question", question);
             item.put("answer", answer);
@@ -457,28 +391,23 @@ public class MainActivity extends Activity {
     }
 
     private void showHistory() {
-
         try {
-
             JSONArray arr = new JSONArray(
                     getPreferences(0).getString("history", "[]")
             );
 
             if (arr.length() == 0) {
-
                 new AlertDialog.Builder(this)
                         .setTitle("Riwayat")
                         .setMessage("Belum ada jawaban tersimpan.")
                         .setPositiveButton("Tutup", null)
                         .show();
-
                 return;
             }
 
             StringBuilder b = new StringBuilder();
 
             for (int i = arr.length() - 1; i >= 0; i--) {
-
                 JSONObject o = arr.getJSONObject(i);
 
                 b.append("• ")
@@ -497,7 +426,6 @@ public class MainActivity extends Activity {
                     .show();
 
         } catch (Exception e) {
-
             Toast.makeText(
                     this,
                     "Riwayat belum dapat dibuka.",
@@ -507,21 +435,14 @@ public class MainActivity extends Activity {
     }
 
     private void enableFloating() {
-
         if (!Settings.canDrawOverlays(this)) {
-
             Intent i = new Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:" + getPackageName())
             );
-
             startActivity(i);
-
         } else {
-
-            startService(
-                    new Intent(this, FloatingService.class)
-            );
+            startService(new Intent(this, FloatingService.class));
 
             Toast.makeText(
                     this,
@@ -531,37 +452,27 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void addLabel(
-            LinearLayout root,
-            String text
-    ) {
-
+    private void addLabel(LinearLayout root, String text) {
         TextView label = new TextView(this);
-
         label.setText(text);
         label.setTextSize(15);
         label.setTypeface(null, 1);
         label.setTextColor(Color.rgb(35, 48, 70));
         label.setPadding(0, dp(14), 0, dp(6));
-
         root.addView(label);
     }
 
     private int dp(int v) {
-
         return (int) (
-                v * getResources()
-                        .getDisplayMetrics()
-                        .density
+                v * getResources().getDisplayMetrics().density
         );
     }
 
     private LinearLayout.LayoutParams matchWrap() {
-
         return new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
         );
     }
-                                      }
-    
+    }
+                

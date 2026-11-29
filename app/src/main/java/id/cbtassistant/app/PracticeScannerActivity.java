@@ -47,13 +47,10 @@ public class PracticeScannerActivity extends Activity {
 
     private PreviewView previewView;
     private FrameOverlay frameOverlay;
-
     private TextView resultView;
     private TextView statusView;
-
     private Button scanButton;
     private Button useButton;
-
     private Switch frameSwitch;
 
     private TextRecognizer recognizer;
@@ -90,7 +87,6 @@ public class PracticeScannerActivity extends Activity {
     }
 
     private void buildInterface() {
-
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(12, 12, 12, 12);
@@ -100,22 +96,18 @@ public class PracticeScannerActivity extends Activity {
         title.setTextSize(21);
         title.setGravity(Gravity.CENTER);
         title.setPadding(0, 8, 0, 12);
-
         root.addView(title);
 
         frameSwitch = new Switch(this);
         frameSwitch.setText("Bingkai OCR");
         frameSwitch.setTextSize(15);
         frameSwitch.setChecked(true);
-
         root.addView(frameSwitch);
 
         FrameLayout cameraContainer = new FrameLayout(this);
 
         previewView = new PreviewView(this);
-        previewView.setScaleType(
-                PreviewView.ScaleType.FILL_CENTER
-        );
+        previewView.setScaleType(PreviewView.ScaleType.FILL_CENTER);
 
         cameraContainer.addView(
                 previewView,
@@ -144,18 +136,15 @@ public class PracticeScannerActivity extends Activity {
 
         cameraParams.topMargin = 8;
         cameraParams.bottomMargin = 8;
-
         root.addView(cameraContainer, cameraParams);
 
         statusView = new TextView(this);
         statusView.setText("Status: Siap memindai");
         statusView.setTextSize(13);
-
         root.addView(statusView);
 
         scanButton = new Button(this);
         scanButton.setText("MULAI PINDAI");
-
         root.addView(scanButton);
 
         resultView = new TextView(this);
@@ -163,9 +152,7 @@ public class PracticeScannerActivity extends Activity {
         resultView.setTextSize(14);
         resultView.setTextColor(Color.BLACK);
         resultView.setPadding(10, 12, 10, 12);
-        resultView.setBackgroundColor(
-                Color.rgb(240, 240, 240)
-        );
+        resultView.setBackgroundColor(Color.rgb(240, 240, 240));
 
         root.addView(
                 resultView,
@@ -178,35 +165,29 @@ public class PracticeScannerActivity extends Activity {
         useButton = new Button(this);
         useButton.setText("GUNAKAN HASIL");
         useButton.setEnabled(false);
-
         root.addView(useButton);
 
         Button closeButton = new Button(this);
         closeButton.setText("KEMBALI");
-
         root.addView(closeButton);
 
         setContentView(root);
 
-        frameSwitch.setOnCheckedChangeListener(
-                (button, checked) -> {
+        frameSwitch.setOnCheckedChangeListener((button, checked) -> {
+            frameEnabled = checked;
 
-                    frameEnabled = checked;
+            frameOverlay.setVisibility(
+                    checked ? View.VISIBLE : View.INVISIBLE
+            );
 
-                    frameOverlay.setVisibility(
-                            checked ? View.VISIBLE : View.INVISIBLE
-                    );
-
-                    statusView.setText(
-                            checked
-                                    ? "Bingkai OCR aktif"
-                                    : "Bingkai OCR nonaktif"
-                    );
-                }
-        );
+            statusView.setText(
+                    checked
+                            ? "Bingkai OCR aktif"
+                            : "Bingkai OCR nonaktif"
+            );
+        });
 
         scanButton.setOnClickListener(v -> {
-
             scannedText = "";
             scanning = true;
 
@@ -218,12 +199,10 @@ public class PracticeScannerActivity extends Activity {
         });
 
         useButton.setOnClickListener(v -> returnResult());
-
         closeButton.setOnClickListener(v -> finish());
     }
 
     private boolean hasCameraPermission() {
-
         return ContextCompat.checkSelfPermission(
                 this,
                 Manifest.permission.CAMERA
@@ -231,22 +210,18 @@ public class PracticeScannerActivity extends Activity {
     }
 
     private void startCamera() {
-
         ListenableFuture<ProcessCameraProvider> future =
                 ProcessCameraProvider.getInstance(this);
 
         future.addListener(() -> {
-
             if (isFinishing() || isDestroyed()) {
                 return;
             }
 
             try {
-
                 cameraProvider = future.get();
 
-                Preview preview = new Preview.Builder()
-                        .build();
+                Preview preview = new Preview.Builder().build();
 
                 preview.setSurfaceProvider(
                         previewView.getSurfaceProvider()
@@ -274,20 +249,15 @@ public class PracticeScannerActivity extends Activity {
                 );
 
             } catch (Exception e) {
-
-                showToast(
-                        "Kamera gagal dibuka: " + e.getMessage()
-                );
+                showToast("Kamera gagal dibuka: " + e.getMessage());
             }
 
         }, ContextCompat.getMainExecutor(this));
     }
 
     private void analyzeImage(@NonNull ImageProxy imageProxy) {
-
         if (!scanning || processing ||
                 isFinishing() || isDestroyed()) {
-
             imageProxy.close();
             return;
         }
@@ -300,7 +270,6 @@ public class PracticeScannerActivity extends Activity {
         processing = true;
 
         try {
-
             InputImage image = InputImage.fromMediaImage(
                     imageProxy.getImage(),
                     imageProxy.getImageInfo().getRotationDegrees()
@@ -308,7 +277,6 @@ public class PracticeScannerActivity extends Activity {
 
             recognizer.process(image)
                     .addOnSuccessListener(result -> {
-
                         if (!scanning ||
                                 isFinishing() ||
                                 isDestroyed()) {
@@ -322,35 +290,27 @@ public class PracticeScannerActivity extends Activity {
                         );
 
                         if (!text.trim().isEmpty()) {
-
                             scannedText = text.trim();
 
                             runOnUiThread(() -> {
-
                                 if (isFinishing() || isDestroyed()) {
                                     return;
                                 }
 
                                 scanning = false;
-
                                 resultView.setText(scannedText);
-
                                 statusView.setText(
                                         "Status: Pemindaian berhasil"
                                 );
 
                                 scanButton.setEnabled(true);
                                 scanButton.setText("PINDAI ULANG");
-
                                 useButton.setEnabled(true);
                             });
                         }
-
                     })
                     .addOnFailureListener(e -> {
-
                         runOnUiThread(() -> {
-
                             if (isFinishing() || isDestroyed()) {
                                 return;
                             }
@@ -363,33 +323,24 @@ public class PracticeScannerActivity extends Activity {
                             );
 
                             resultView.setText(
-                                    "Gagal membaca teks: " +
-                                            e.getMessage()
+                                    "Gagal membaca teks: " + e.getMessage()
                             );
                         });
-
                     })
                     .addOnCompleteListener(task -> {
-
                         processing = false;
                         imageProxy.close();
                     });
 
         } catch (Exception e) {
-
             processing = false;
             imageProxy.close();
 
             runOnUiThread(() -> {
-
                 if (!isFinishing() && !isDestroyed()) {
-
                     scanning = false;
                     scanButton.setEnabled(true);
-
-                    showToast(
-                            "Kesalahan OCR: " + e.getMessage()
-                    );
+                    showToast("Kesalahan OCR: " + e.getMessage());
                 }
             });
         }
@@ -400,7 +351,6 @@ public class PracticeScannerActivity extends Activity {
             int imageWidth,
             int imageHeight
     ) {
-
         if (!frameEnabled) {
             return result.getText();
         }
@@ -409,7 +359,6 @@ public class PracticeScannerActivity extends Activity {
                 previewView.getHeight() == 0 ||
                 imageWidth == 0 ||
                 imageHeight == 0) {
-
             return "";
         }
 
@@ -429,21 +378,16 @@ public class PracticeScannerActivity extends Activity {
         StringBuilder output = new StringBuilder();
 
         for (Text.TextBlock block : result.getTextBlocks()) {
-
             Rect bounds = block.getBoundingBox();
 
             if (bounds == null) {
                 continue;
             }
 
-            float centerX =
-                    bounds.centerX() * scale + offsetX;
-
-            float centerY =
-                    bounds.centerY() * scale + offsetY;
+            float centerX = bounds.centerX() * scale + offsetX;
+            float centerY = bounds.centerY() * scale + offsetY;
 
             if (frame.contains(centerX, centerY)) {
-
                 output.append(block.getText());
                 output.append("\n");
             }
@@ -453,27 +397,19 @@ public class PracticeScannerActivity extends Activity {
     }
 
     private void returnResult() {
-
         if (scannedText.trim().isEmpty()) {
-
             showToast("Belum ada teks hasil pemindaian.");
             return;
         }
 
         Intent result = new Intent();
-
-        result.putExtra(
-                "practice_ocr_text",
-                scannedText
-        );
+        result.putExtra("practice_ocr_text", scannedText);
 
         setResult(RESULT_OK, result);
-
         finish();
     }
 
     private void showToast(String message) {
-
         Toast.makeText(
                 this,
                 message,
@@ -487,7 +423,6 @@ public class PracticeScannerActivity extends Activity {
             @NonNull String[] permissions,
             @NonNull int[] grantResults
     ) {
-
         super.onRequestPermissionsResult(
                 requestCode,
                 permissions,
@@ -495,15 +430,10 @@ public class PracticeScannerActivity extends Activity {
         );
 
         if (requestCode == CAMERA_PERMISSION) {
-
             if (grantResults.length > 0 &&
-                    grantResults[0] ==
-                            PackageManager.PERMISSION_GRANTED) {
-
+                    grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 startCamera();
-
             } else {
-
                 showToast("Izin kamera diperlukan.");
                 finish();
             }
@@ -512,7 +442,6 @@ public class PracticeScannerActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-
         scanning = false;
 
         if (cameraProvider != null) {
@@ -545,7 +474,6 @@ public class PracticeScannerActivity extends Activity {
         }
 
         public RectF getFrameRect() {
-
             float width = getWidth();
             float height = getHeight();
 
@@ -559,7 +487,6 @@ public class PracticeScannerActivity extends Activity {
 
         @Override
         protected void onDraw(Canvas canvas) {
-
             super.onDraw(canvas);
 
             RectF frame = getFrameRect();
@@ -575,40 +502,20 @@ public class PracticeScannerActivity extends Activity {
 
             float corner = 35f;
 
-            canvas.drawLine(
-                    left, top, left + corner, top, paint
-            );
+            canvas.drawLine(left, top, left + corner, top, paint);
+            canvas.drawLine(left, top, left, top + corner, paint);
 
-            canvas.drawLine(
-                    left, top, left, top + corner, paint
-            );
+            canvas.drawLine(right, top, right - corner, top, paint);
+            canvas.drawLine(right, top, right, top + corner, paint);
 
-            canvas.drawLine(
-                    right, top, right - corner, top, paint
-            );
+            canvas.drawLine(left, bottom, left + corner, bottom, paint);
+            canvas.drawLine(left, bottom, left, bottom - corner, paint);
 
-            canvas.drawLine(
-                    right, top, right, top + corner, paint
-            );
-
-            canvas.drawLine(
-                    left, bottom, left + corner, bottom, paint
-            );
-
-            canvas.drawLine(
-                    left, bottom, left, bottom - corner, paint
-            );
-
-            canvas.drawLine(
-                    right, bottom, right - corner, bottom, paint
-            );
-
-            canvas.drawLine(
-                    right, bottom, right, bottom - corner, paint
-            );
+            canvas.drawLine(right, bottom, right - corner, bottom, paint);
+            canvas.drawLine(right, bottom, right, bottom - corner, paint);
 
             paint.setStrokeWidth(5f);
         }
     }
-    }
-                
+            }
+    

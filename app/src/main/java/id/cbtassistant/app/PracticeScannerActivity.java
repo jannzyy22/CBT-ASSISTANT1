@@ -1,460 +1,710 @@
 
 package id.cbtassistant.app;
 
-import android.Manifest;
-import android.content.pm.PackageManager;
-import android.graphics.*;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Color;
 import android.os.Bundle;
-import android.view.*;
+import android.provider.Settings;
+import android.view.Gravity;
+import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.widget.*;
-import androidx.activity.ComponentActivity;
-import androidx.camera.core.*;
-import androidx.camera.lifecycle.ProcessCameraProvider;
-import androidx.camera.view.PreviewView;
-import androidx.core.content.ContextCompat;
-import com.google.common.util.concurrent.ListenableFuture;
-import com.google.mlkit.vision.common.InputImage;
-import com.google.mlkit.vision.text.*;
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
-import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicBoolean;
 
-public class PracticeScannerActivity extends ComponentActivity {
+import org.json.JSONArray;
+import org.json.JSONObject;
 
-    private static final int CAMERA_REQUEST = 501;
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 
-    private PreviewView previewView;
-    private FrameOverlay frameOverlay;
-    private TextView status, recognizedText;
-    private ImageAnalysis imageAnalysis;
-    private ProcessCameraProvider cameraProvider;
-    private ExecutorService cameraExecutor;
-    private TextRecognizer recognizer;
-    private final AtomicBoolean scanRequested = new AtomicBoolean(false);
+public class MainActivity extends Activity {
 
-    private int dp(float value) {
-        return (int)(value * getResources().getDisplayMetrics().density + 0.5f);
-    }
+    private static final int SCANNER_REQUEST = 101;
+    private static final int OVERLAY_REQUEST = 102;
+
+    private static final String HISTORY_KEY = "practice_history";
+    private static final String URL_KEY = "server_url";
+
+    private Spinner subjectSpinner;
+    private EditText questionInput;
+    private TextView resultView;
+    private TextView statusView;
+    private Button askButton;
+
+    private boolean isLoading = false;
+    private Thread requestThread;
+
+    private String serverUrl =
+            "https://YOUR-SERVER-DOMAIN/ask";
+
+    private final String[] subjects = {
+            "PAI",
+            "Bahasa Indonesia",
+            "Bahasa Inggris",
+            "Matematika",
+            "IPA",
+            "IPS",
+            "PPKn",
+            "PJOK",
+            "Prakarya",
+            "Informatika",
+            "Bahasa Cirebon"
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        cameraExecutor = Executors.newSingleThreadExecutor();
-        recognizer = TextRecognition.getClient(
-            TextRecognizerOptions.DEFAULT_OPTIONS
+        serverUrl = getPreferences(MODE_PRIVATE)
+                .getString(URL_KEY, serverUrl);
+
+        buildInterface();
+
+        if (savedInstanceState != null) {
+            questionInput.setText(
+                    savedInstanceState.getString("question", "")
+            );
+
+            resultView.setText(
+                    savedInstanceState.getString(
+                            "result",
+                            "Hasil AI akan muncul di sini."
+                    )
+            );
+
+            int selected =
+                    savedInstanceState.getInt("subject", 0);
+
+            if (selected >= 0 && selected < subjects.length) {
+                subjectSpinner.setSelection(selected);
+            }
+        }
+
+        handleScannerIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleScannerIntent(intent);
+    }
+
+    private void handleScannerIntent(Intent intent) {
+        if (intent != null &&
+                intent.getBooleanExtra("open_scanner", false)) {
+
+            intent.removeExtra("open_scanner");
+
+            questionInput.postDelayed(
+                    this::openScanner,
+                    300
+            );
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+
+        outState.putString(
+                "question",
+                questionInput.getText().toString()
         );
 
-        buildScanner();
-
-        if (ContextCompat.checkSelfPermission(
-                this, Manifest.permission.CAMERA)
-                == PackageManager.PERMISSION_GRANTED) {
-            startCamera();
-        } else {
-            requestPermissions(
-                new String[]{Manifest.permission.CAMERA},
-                CAMERA_REQUEST
-            );
-        }
-    }
-
-    private void buildScanner() {
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.BLACK);
-
-        previewView = new PreviewView(this);
-        previewView.setScaleType(PreviewView.ScaleType.FILL_CENTER);
-        previewView.setImplementationMode(
-            PreviewView.ImplementationMode.COMPATIBLE
+        outState.putString(
+                "result",
+                resultView.getText().toString()
         );
-        root.addView(previewView, new FrameLayout.LayoutParams(
-            -1, -1
-        ));
 
-        frameOverlay = new FrameOverlay();
-        root.addView(frameOverlay, new FrameLayout.LayoutParams(
-            -1, -1
-        ));
-
-        LinearLayout bottom = new LinearLayout(this);
-        bottom.setOrientation(LinearLayout.VERTICAL);
-        bottom.setPadding(dp(14), dp(10), dp(14), dp(12));
-        bottom.setBackgroundColor(Color.rgb(245, 248, 255));
-
-        status = new TextView(this);
-        status.setText("Arahkan bingkai ke lembar kerja latihan.");
-        status.setTextColor(Color.DKGRAY);
-        bottom.addView(status);
-
-        recognizedText = new TextView(this);
-        recognizedText.setText("Hasil OCR akan muncul di sini.");
-        recognizedText.setTextColor(Color.BLACK);
-        recognizedText.setTextSize(14);
-        recognizedText.setMinLines(2);
-        bottom.addView(recognizedText);
-
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-
-        Button scan = new Button(this);
-        scan.setText("Pindai");
-        scan.setAllCaps(false);
-        actions.addView(scan, new LinearLayout.LayoutParams(
-            0, dp(48), 1
-        ));
-
-        Button use = new Button(this);
-        use.setText("Gunakan hasil");
-        use.setAllCaps(false);
-        actions.addView(use, new LinearLayout.LayoutParams(
-            0, dp(48), 1
-        ));
-
-        Button close = new Button(this);
-        close.setText("Tutup");
-        close.setAllCaps(false);
-        actions.addView(close, new LinearLayout.LayoutParams(
-            0, dp(48), 1
-        ));
-
-        bottom.addView(actions);
-
-        FrameLayout.LayoutParams bottomParams =
-            new FrameLayout.LayoutParams(
-                -1, -2, Gravity.BOTTOM
-            );
-        root.addView(bottom, bottomParams);
-
-        scan.setOnClickListener(v -> {
-            if (cameraProvider == null) {
-                status.setText("Kamera belum siap.");
-                return;
-            }
-
-            scanRequested.set(true);
-            status.setText("Sedang membaca area bingkai...");
-        });
-
-        use.setOnClickListener(v -> {
-            String value = recognizedText.getText().toString().trim();
-
-            if (value.isEmpty()
-                    || value.equals("Hasil OCR akan muncul di sini.")) {
-                status.setText("Pindai materi latihan terlebih dahulu.");
-                return;
-            }
-
-            android.content.Intent data =
-                new android.content.Intent();
-            data.putExtra("practice_ocr_text", value);
-            setResult(RESULT_OK, data);
-            finish();
-        });
-
-        close.setOnClickListener(v -> finish());
-
-        setContentView(root);
+        outState.putInt(
+                "subject",
+                subjectSpinner.getSelectedItemPosition()
+        );
     }
 
-    private void startCamera() {
-        ListenableFuture<ProcessCameraProvider> future =
-            ProcessCameraProvider.getInstance(this);
-
-        future.addListener(() -> {
-            try {
-                cameraProvider = future.get();
-
-                Preview preview = new Preview.Builder().build();
-                preview.setSurfaceProvider(
-                    previewView.getSurfaceProvider()
-                );
-
-                imageAnalysis = new ImageAnalysis.Builder()
-                    .setBackpressureStrategy(
-                        ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST
-                    )
-                    .build();
-
-                imageAnalysis.setAnalyzer(
-                    cameraExecutor,
-                    this::analyzeFrame
-                );
-
-                cameraProvider.unbindAll();
-
-                cameraProvider.bindToLifecycle(
-                    this,
-                    CameraSelector.DEFAULT_BACK_CAMERA,
-                    preview,
-                    imageAnalysis
-                );
-
-                status.setText(
-                    "Kamera aktif. Posisikan bingkai pada materi latihan."
-                );
-
-            } catch (Exception e) {
-                status.setText(
-                    "Gagal membuka kamera: " + e.getMessage()
-                );
-            }
-        }, ContextCompat.getMainExecutor(this));
+    private int dp(float value) {
+        return (int) (
+                value *
+                getResources().getDisplayMetrics().density
+        );
     }
 
-    private void analyzeFrame(ImageProxy proxy) {
-        if (!scanRequested.compareAndSet(true, false)) {
-            proxy.close();
-            return;
-        }
+    private void buildInterface() {
 
-        android.media.Image media = proxy.getImage();
+        ScrollView scroll = new ScrollView(this);
 
-        if (media == null) {
-            proxy.close();
-            return;
-        }
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(18), dp(18), dp(18), dp(24));
+        root.setBackgroundColor(Color.rgb(245, 247, 250));
 
-        int rotation = proxy.getImageInfo().getRotationDegrees();
+        scroll.addView(root);
 
-        try {
-            InputImage image = InputImage.fromMediaImage(
-                media, rotation
-            );
+        TextView title = new TextView(this);
+        title.setText("🤖 CBT ASSISTANT");
+        title.setTextSize(25);
+        title.setTextColor(Color.rgb(20, 40, 70));
+        title.setGravity(Gravity.CENTER);
+        title.setTypeface(null, 1);
+        title.setPadding(0, dp(12), 0, dp(5));
 
-            recognizer.process(image)
-                .addOnSuccessListener(text -> {
-                    String found = extractFrameText(
-                        text, proxy.getWidth(),
-                        proxy.getHeight(), rotation
-                    );
+        root.addView(title);
 
-                    runOnUiThread(() -> {
-                        if (found.isEmpty()) {
-                            recognizedText.setText(
-                                "Belum ada teks terbaca di dalam bingkai. " +
-                                "Atur posisi bingkai dan coba lagi."
-                            );
-                            status.setText("Teks belum terbaca.");
-                        } else {
-                            recognizedText.setText(found);
-                            status.setText(
-                                "Teks latihan berhasil dibaca. Periksa hasilnya."
-                            );
-                        }
-                    });
-                })
-                .addOnFailureListener(error ->
-                    runOnUiThread(() ->
-                        status.setText("OCR gagal: " + error.getMessage())
-                    )
+        TextView subtitle = new TextView(this);
+        subtitle.setText("Ruang belajar dan latihan soal");
+        subtitle.setTextSize(14);
+        subtitle.setTextColor(Color.DKGRAY);
+        subtitle.setGravity(Gravity.CENTER);
+        subtitle.setPadding(0, 0, 0, dp(20));
+
+        root.addView(subtitle);
+
+        addLabel(root, "Mata pelajaran");
+
+        subjectSpinner = new Spinner(this);
+
+        ArrayAdapter<String> adapter =
+                new ArrayAdapter<>(
+                        this,
+                        android.R.layout.simple_spinner_item,
+                        subjects
+                );
+
+        adapter.setDropDownViewResource(
+                android.R.layout.simple_spinner_dropdown_item
+        );
+
+        subjectSpinner.setAdapter(adapter);
+        root.addView(subjectSpinner);
+
+        addLabel(root, "Masukkan soal latihan");
+
+        questionInput = new EditText(this);
+        questionInput.setHint("Tulis atau pindai soal latihan...");
+        questionInput.setTextSize(15);
+        questionInput.setGravity(Gravity.TOP);
+        questionInput.setMinLines(5);
+        questionInput.setPadding(
+                dp(12), dp(12), dp(12), dp(12)
+        );
+        questionInput.setBackgroundColor(Color.WHITE);
+
+        root.addView(
+                questionInput,
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        dp(140)
                 )
-                .addOnCompleteListener(task -> proxy.close());
+        );
+
+        Button scannerButton = makeButton(
+                "📷 Pindai soal latihan",
+                0xFF1976D2
+        );
+
+        scannerButton.setOnClickListener(v -> openScanner());
+        root.addView(scannerButton);
+
+        askButton = makeButton(
+                "✨ Tanya AI dan bahas soal",
+                0xFF16864A
+        );
+
+        askButton.setOnClickListener(v -> askAI());
+        root.addView(askButton);
+
+        statusView = new TextView(this);
+        statusView.setText("Status: Siap belajar");
+        statusView.setTextSize(13);
+        statusView.setTextColor(Color.DKGRAY);
+        statusView.setPadding(0, dp(15), 0, dp(8));
+
+        root.addView(statusView);
+
+        addLabel(root, "Hasil dan pembahasan");
+
+        resultView = new TextView(this);
+        resultView.setText("Hasil AI akan muncul di sini.");
+        resultView.setTextSize(15);
+        resultView.setTextColor(Color.rgb(30, 40, 50));
+        resultView.setPadding(
+                dp(14), dp(14), dp(14), dp(14)
+        );
+        resultView.setBackgroundColor(Color.WHITE);
+
+        root.addView(
+                resultView,
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+        );
+
+        Button copyButton = makeButton(
+                "Salin hasil",
+                0xFF546E7A
+        );
+
+        copyButton.setOnClickListener(v -> copyResult());
+        root.addView(copyButton);
+
+        Button clearButton = makeButton(
+                "Bersihkan soal dan hasil",
+                0xFFB23A48
+        );
+
+        clearButton.setOnClickListener(v -> clearScreen());
+        root.addView(clearButton);
+
+        addLabel(root, "Fitur lainnya");
+
+        Button historyButton = makeButton(
+                "📚 Riwayat latihan",
+                0xFF455A64
+        );
+
+        historyButton.setOnClickListener(v -> showHistory());
+        root.addView(historyButton);
+
+        Button floatingButton = makeButton(
+                "🤖 Aktifkan robot mengambang",
+                0xFF3949AB
+        );
+
+        floatingButton.setOnClickListener(
+                v -> enableFloatingRobot()
+        );
+
+        root.addView(floatingButton);
+
+        Button settingsButton = makeButton(
+                "⚙ Pengaturan server AI",
+                0xFF607D8B
+        );
+
+        settingsButton.setOnClickListener(
+                v -> showServerSettings()
+        );
+
+        root.addView(settingsButton);
+
+        TextView footer = new TextView(this);
+        footer.setText(
+                "CBT ASSISTANT • Ruang belajar dan latihan"
+        );
+        footer.setTextSize(11);
+        footer.setTextColor(Color.GRAY);
+        footer.setGravity(Gravity.CENTER);
+        footer.setPadding(0, dp(20), 0, dp(5));
+
+        root.addView(footer);
+
+        setContentView(scroll);
+
+        getWindow().setSoftInputMode(
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        );
+    }
+
+    private void addLabel(LinearLayout parent, String text) {
+        TextView label = new TextView(this);
+        label.setText(text);
+        label.setTextSize(15);
+        label.setTextColor(Color.rgb(30, 50, 70));
+        label.setTypeface(null, 1);
+        label.setPadding(0, dp(15), 0, dp(8));
+
+        parent.addView(label);
+    }
+
+    private Button makeButton(String text, int color) {
+        Button button = new Button(this);
+        button.setText(text);
+        button.setTextColor(Color.WHITE);
+        button.setTextSize(14);
+        button.setAllCaps(false);
+
+        button.setBackgroundTintList(
+                android.content.res.ColorStateList.valueOf(color)
+        );
+
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        dp(50)
+                );
+
+        params.topMargin = dp(7);
+        params.bottomMargin = dp(3);
+
+        button.setLayoutParams(params);
+
+        return button;
+    }
+
+    private void openScanner() {
+        try {
+            Intent intent = new Intent(
+                    this,
+                    PracticeScannerActivity.class
+            );
+
+            startActivityForResult(
+                    intent,
+                    SCANNER_REQUEST
+            );
 
         } catch (Exception e) {
-            proxy.close();
-            runOnUiThread(() ->
-                status.setText("Kesalahan pemindaian: " + e.getMessage())
+            showMessage(
+                    "Scanner gagal dibuka: " + e.getMessage()
             );
         }
     }
 
-    private String extractFrameText(
-            Text text, int imageWidth,
-            int imageHeight, int rotation) {
-
-        int uprightWidth =
-            (rotation == 90 || rotation == 270)
-            ? imageHeight : imageWidth;
-
-        int uprightHeight =
-            (rotation == 90 || rotation == 270)
-            ? imageWidth : imageHeight;
-
-        float viewWidth = previewView.getWidth();
-        float viewHeight = previewView.getHeight();
-
-        if (viewWidth <= 0 || viewHeight <= 0) return "";
-
-        float scale = Math.max(
-            viewWidth / uprightWidth,
-            viewHeight / uprightHeight
-        );
-
-        float offsetX =
-            (viewWidth - uprightWidth * scale) / 2f;
-        float offsetY =
-            (viewHeight - uprightHeight * scale) / 2f;
-
-        RectF frame = frameOverlay.getFrameRect();
-        StringBuilder output = new StringBuilder();
-
-        for (Text.TextBlock block : text.getTextBlocks()) {
-            Rect box = block.getBoundingBox();
-            if (box == null) continue;
-
-            float centerX = (box.left + box.right) / 2f;
-            float centerY = (box.top + box.bottom) / 2f;
-
-            float screenX = centerX * scale + offsetX;
-            float screenY = centerY * scale + offsetY;
-
-            if (frame.contains(screenX, screenY)) {
-                output.append(block.getText()).append("\n");
-            }
-        }
-
-        return output.toString().trim();
-    }
-
     @Override
-    public void onRequestPermissionsResult(
-            int requestCode, String[] permissions, int[] results) {
-        super.onRequestPermissionsResult(
-            requestCode, permissions, results
+    protected void onActivityResult(
+            int requestCode,
+            int resultCode,
+            Intent data
+    ) {
+        super.onActivityResult(
+                requestCode,
+                resultCode,
+                data
         );
 
-        if (requestCode == CAMERA_REQUEST) {
-            if (results.length > 0
-                    && results[0] == PackageManager.PERMISSION_GRANTED) {
-                startCamera();
+        if (requestCode == SCANNER_REQUEST &&
+                resultCode == RESULT_OK &&
+                data != null) {
+
+            String scannedText =
+                    data.getStringExtra("practice_ocr_text");
+
+            if (scannedText != null &&
+                    !scannedText.trim().isEmpty()) {
+
+                questionInput.setText(scannedText);
+
+                statusView.setText(
+                        "Status: Hasil pemindaian berhasil dimasukkan"
+                );
+
             } else {
-                Toast.makeText(
-                    this,
-                    "Izin kamera diperlukan untuk scanner latihan.",
-                    Toast.LENGTH_LONG
-                ).show();
-                finish();
+                showMessage(
+                        "Tidak ada teks yang berhasil dipindai."
+                );
+            }
+        }
+
+        if (requestCode == OVERLAY_REQUEST) {
+            if (Settings.canDrawOverlays(this)) {
+                startFloatingService();
+            } else {
+                showMessage(
+                        "Izin robot mengambang belum diberikan."
+                );
             }
         }
     }
 
-    @Override
-    protected void onDestroy() {
-        if (cameraProvider != null) {
-            cameraProvider.unbindAll();
-        }
-        if (cameraExecutor != null) {
-            cameraExecutor.shutdown();
-        }
-        if (recognizer != null) {
-            recognizer.close();
-        }
-        super.onDestroy();
-    }
+    private void askAI() {
 
-    private class FrameOverlay extends View {
-
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF frame = new RectF();
-        private float downX, downY;
-        private boolean resizing = false;
-        private boolean moving = false;
-
-        FrameOverlay() {
-            super(PracticeScannerActivity.this);
-            setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+        if (isLoading) {
+            return;
         }
 
-        RectF getFrameRect() {
-            return new RectF(frame);
-        }
+        final String question =
+                questionInput.getText().toString().trim();
 
-        @Override
-        protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-
-            if (frame.isEmpty()) {
-                float w = getWidth() * 0.78f;
-                float h = getHeight() * 0.27f;
-                float left = (getWidth() - w) / 2f;
-                float top = getHeight() * 0.24f;
-                frame.set(left, top, left + w, top + h);
-            }
-
-            paint.setColor(0x66000000);
-            canvas.drawRect(0, 0, getWidth(), frame.top, paint);
-            canvas.drawRect(0, frame.bottom, getWidth(),
-                getHeight(), paint);
-            canvas.drawRect(0, frame.top, frame.left,
-                frame.bottom, paint);
-            canvas.drawRect(frame.right, frame.top,
-                getWidth(), frame.bottom, paint);
-
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(3));
-            paint.setColor(Color.rgb(35, 220, 130));
-            canvas.drawRoundRect(frame, dp(8), dp(8), paint);
-
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(Color.rgb(35, 220, 130));
-            canvas.drawCircle(
-                frame.right, frame.bottom, dp(13), paint
+        if (question.isEmpty()) {
+            showMessage(
+                    "Masukkan soal latihan terlebih dahulu."
             );
-
-            paint.setTextSize(dp(12));
-            paint.setColor(Color.WHITE);
-            canvas.drawText(
-                "Geser bingkai • Tarik titik untuk ubah ukuran",
-                frame.left, Math.max(dp(20), frame.top - dp(10)),
-                paint
-            );
+            return;
         }
 
-        @Override
-        public boolean onTouchEvent(android.view.MotionEvent event) {
-            float x = event.getX();
-            float y = event.getY();
+        if (!isValidServerUrl(serverUrl)) {
+            showMessage(
+                    "Atur alamat server HTTPS yang valid terlebih dahulu."
+            );
+            return;
+        }
 
-            switch (event.getAction()) {
-                case MotionEvent.ACTION_DOWN:
-                    downX = x;
-                    downY = y;
+        final String subject =
+                subjectSpinner.getSelectedItem().toString();
 
-                    resizing = Math.abs(x - frame.right) < dp(35)
-                        && Math.abs(y - frame.bottom) < dp(35);
+        isLoading = true;
 
-                    moving = !resizing && frame.contains(x, y);
-                    return resizing || moving;
+        askButton.setEnabled(false);
+        askButton.setText("Memproses...");
 
-                case MotionEvent.ACTION_MOVE:
-                    float dx = x - downX;
-                    float dy = y - downY;
+        statusView.setText("Status: Menghubungi AI...");
+        resultView.setText("Sedang menganalisis soal latihan...");
 
-                    if (moving) {
-                        frame.offset(dx, dy);
+        requestThread = new Thread(() -> {
 
-                        if (frame.left < 0) frame.offset(-frame.left, 0);
-                        if (frame.top < 0) frame.offset(0, -frame.top);
-                        if (frame.right > getWidth())
-                            frame.offset(getWidth() - frame.right, 0);
-                        if (frame.bottom > getHeight())
-                            frame.offset(0, getHeight() - frame.bottom);
+            HttpURLConnection connection = null;
 
-                    } else if (resizing) {
-                        frame.right = Math.max(
-                            frame.left + dp(100),
-                            Math.min(getWidth(), x)
-                        );
-                        frame.bottom = Math.max(
-                            frame.top + dp(65),
-                            Math.min(getHeight(), y)
-                        );
+            try {
+                URL url = new URL(serverUrl);
+
+                connection = (HttpURLConnection)
+                        url.openConnection();
+
+                connection.setRequestMethod("POST");
+                connection.setConnectTimeout(15000);
+                connection.setReadTimeout(30000);
+                connection.setDoOutput(true);
+
+                connection.setRequestProperty(
+                        "Content-Type",
+                        "application/json; charset=UTF-8"
+                );
+
+                connection.setRequestProperty(
+                        "Accept",
+                        "application/json"
+                );
+
+                JSONObject payload = new JSONObject();
+
+                payload.put("subject", subject);
+                payload.put("question", question);
+                payload.put("mode", "practice");
+                payload.put("include_explanation", true);
+
+                byte[] body =
+                        payload.toString().getBytes("UTF-8");
+
+                try (OutputStream output =
+                             connection.getOutputStream()) {
+
+                    output.write(body);
+                    output.flush();
+                }
+
+                int responseCode =
+                        connection.getResponseCode();
+
+                InputStream input =
+                        responseCode >= 200 &&
+                                responseCode < 300
+                                ? connection.getInputStream()
+                                : connection.getErrorStream();
+
+                String responseText = readResponse(input);
+
+                if (responseCode < 200 ||
+                        responseCode >= 300) {
+
+                    throw new Exception(
+                            "HTTP " + responseCode +
+                                    ": " + responseText
+                    );
+                }
+
+                if (responseText.trim().isEmpty()) {
+                    throw new Exception(
+                            "Server mengirim respons kosong."
+                    );
+                }
+
+                JSONObject response =
+                        new JSONObject(responseText);
+
+                String answer =
+                        response.optString("answer", "");
+
+                String explanation =
+                        response.optString("explanation", "");
+
+                if (answer.trim().isEmpty()) {
+                    throw new Exception(
+                            "Respons server tidak memiliki jawaban."
+                    );
+                }
+
+                String result = "JAWABAN:\n" + answer;
+
+                if (!explanation.trim().isEmpty()) {
+                    result += "\n\nPEMBAHASAN:\n" + explanation;
+                }
+
+                final String finalResult = result;
+
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) {
+                        return;
                     }
 
-                    downX = x;
-                    downY = y;
-                    invalidate();
-                    return true;
+                    resultView.setText(finalResult);
+                    statusView.setText(
+                            "Status: Pembahasan selesai"
+                    );
 
-                case MotionEvent.ACTION_UP:
-                    moving = false;
-                    resizing = false;
-                    return true;
+                    saveHistory(
+                            subject,
+                            question,
+                            finalResult
+                    );
+                });
+
+            } catch (Exception e) {
+
+                final String error =
+                        e.getMessage() == null
+                                ? "Terjadi kesalahan jaringan."
+                                : e.getMessage();
+
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
+
+                    resultView.setText(
+                            "Gagal mendapatkan hasil AI.\n\n" + error
+                    );
+
+                    statusView.setText("Status: Gagal");
+                });
+
+            } finally {
+
+                if (connection != null) {
+                    connection.disconnect();
+                }
+
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
+
+                    isLoading = false;
+                    askButton.setEnabled(true);
+                    askButton.setText(
+                            "✨ Tanya AI dan bahas soal"
+                    );
+                });
             }
+        });
 
+        requestThread.start();
+    }
+
+    private boolean isValidServerUrl(String value) {
+        try {
+            URL url = new URL(value);
+
+            return "https".equalsIgnoreCase(url.getProtocol())
+                    && url.getHost() != null
+                    && !url.getHost().isEmpty()
+                    && !value.contains("YOUR-SERVER-DOMAIN");
+
+        } catch (Exception e) {
             return false;
         }
     }
-                       }
-                      
+
+    private String readResponse(InputStream input) throws Exception {
+        if (input == null) {
+            return "";
+        }
+
+        StringBuilder result = new StringBuilder();
+
+        try (BufferedReader reader =
+                     new BufferedReader(
+                             new InputStreamReader(input, "UTF-8")
+                     )) {
+
+            String line;
+
+            while ((line = reader.readLine()) != null) {
+                result.append(line);
+            }
+        }
+
+        return result.toString();
+    }
+
+    private void saveHistory(
+            String subject,
+            String question,
+            String answer
+    ) {
+        try {
+            JSONArray history = new JSONArray(
+                    getPreferences(MODE_PRIVATE)
+                            .getString(HISTORY_KEY, "[]")
+            );
+
+            JSONObject item = new JSONObject();
+
+            item.put("subject", subject);
+            item.put("question", question);
+            item.put("answer", answer);
+
+            item.put(
+                    "time",
+                    new SimpleDateFormat(
+                            "dd/MM/yyyy HH:mm",
+                            Locale.getDefault()
+                    ).format(new Date())
+            );
+
+            JSONArray updated = new JSONArray();
+
+            updated.put(item);
+
+            int start = Math.max(0, history.length() - 29);
+
+            for (int i = start; i < history.length(); i++) {
+                updated.put(history.getJSONObject(i));
+            }
+
+            getPreferences(MODE_PRIVATE)
+                    .edit()
+                    .putString(HISTORY_KEY, updated.toString())
+                    .apply();
+
+        } catch (Exception e) {
+            statusView.setText(
+                    "Status: Riwayat gagal disimpan"
+            );
+        }
+    }
+
+    private void showHistory() {
+        try {
+            JSONArray history = new JSONArray(
+                    getPreferences(MODE_PRIVATE)
+                            .getString(HISTORY_KEY, "[]")
+            );
+
+            if (history.length() == 0) {
+                showMessage("Belum ada riwayat latihan.");
+                return;
+            }
+
+            String[] entries = new String[history.length()];
+
+            for (int i = history.length() - 1, j = 0;
+                 i >= 0; i--, j++) {
+
+                JSONObject item = history.getJSONObject(i);
+
+                entries[j] =
+                        item.optString("subject", "Pelajaran") +
+                  

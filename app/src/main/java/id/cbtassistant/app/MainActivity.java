@@ -506,7 +506,12 @@ public class MainActivity extends Activity {
                 .getDisplayMetrics().density + 0.5f);
     }
 
-                private void hideKeyboard() {
+    private int dp(int value) {
+        return (int) (value * getResources()
+                .getDisplayMetrics().density + 0.5f);
+    }
+
+    private void hideKeyboard() {
         try {
             InputMethodManager imm = (InputMethodManager)
                     getSystemService(Context.INPUT_METHOD_SERVICE);

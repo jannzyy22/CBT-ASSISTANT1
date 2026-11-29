@@ -514,8 +514,7 @@ public class PracticeScannerActivity extends Activity {
             canvas.drawLine(right, bottom, right - corner, bottom, paint);
             canvas.drawLine(right, bottom, right, bottom - corner, paint);
 
-            paint.setStrokeWidth(5f);
+                        paint.setStrokeWidth(5f);
         }
     }
-            }
-    
+}

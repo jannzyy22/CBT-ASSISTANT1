@@ -21,6 +21,7 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.ComponentActivity;
 import androidx.annotation.NonNull;
 import androidx.camera.core.CameraSelector;
 import androidx.camera.core.ImageAnalysis;
@@ -41,7 +42,7 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public class PracticeScannerActivity extends Activity {
+public class PracticeScannerActivity extends ComponentActivity {
 
     private static final int CAMERA_PERMISSION = 200;
 
@@ -514,7 +515,7 @@ public class PracticeScannerActivity extends Activity {
             canvas.drawLine(right, bottom, right - corner, bottom, paint);
             canvas.drawLine(right, bottom, right, bottom - corner, paint);
 
-                        paint.setStrokeWidth(5f);
+            paint.setStrokeWidth(5f);
         }
     }
 }

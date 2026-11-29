@@ -506,7 +506,7 @@ public class MainActivity extends Activity {
                 .getDisplayMetrics().density + 0.5f);
     }
 
-            private void hideKeyboard() {
+                private void hideKeyboard() {
         try {
             InputMethodManager imm = (InputMethodManager)
                     getSystemService(Context.INPUT_METHOD_SERVICE);
@@ -550,4 +550,4 @@ public class MainActivity extends Activity {
         outState.putString(
                 "explanation", explanationView.getText().toString());
     }
-            }
+}
